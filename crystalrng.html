@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Crystal RNG — Multiplayer Prototype (Updated)</title>
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@300;400;600;700;900&family=Bungee:wght@400;700&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --bg:#061422; --panel:#0e2030; --accent:#67f6ff; --muted:#9fb3c8;
+    --glass: rgba(255,255,255,0.03);
+    --success:#7ef3ac; --danger:#ff6b6b;
+  }
+  /* Fonts applied globally */
+  :root { --ui-font: "Orbitron", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; --mp-font: "Bungee", var(--ui-font); }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font-family:var(--ui-font);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;background:
+    radial-gradient(1200px 600px at 10% 10%, rgba(34,50,80,0.25), transparent 20%),
+    linear-gradient(180deg,#041321 0%, #071a2b 100%);}
+  header{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,0.03)}
+  header h1{margin:0;color:var(--accent);font-weight:700}
+  .mp-badge{font-family:var(--mp-font);margin-left:12px;padding:6px 10px;border-radius:8px;background:linear-gradient(90deg,rgba(103,246,255,0.06),transparent);color:#67f6ff}
+  .wrap{display:grid;grid-template-columns:320px 1fr 360px;gap:14px;padding:16px;align-items:start;min-height:calc(100vh - 88px)}
+  .panel{background:linear-gradient(180deg, rgba(255,255,255,0.012), transparent), var(--panel);padding:12px;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,0.6)}
+  .section-title{color:var(--accent);font-weight:700;margin-bottom:8px}
+  .stats{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .stat{background:var(--glass);padding:10px;border-radius:8px;min-width:96px;text-align:center}
+  .big{font-size:18px;font-weight:700;color:#ffffff}
+  .small{font-size:12px;color:var(--muted)}
+  /* Ensure buttons use Orbitron and consistent size */
+  .btn{padding:8px 12px;border-radius:10px;border:0;background:linear-gradient(90deg,#67f6ff15,#00c8ff10);color:var(--accent);cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,0.45);font-family:var(--ui-font);font-weight:600;letter-spacing:0.01em}
+  .btn.secondary{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted)}
+  .btn.sell{background:linear-gradient(90deg,#ffd16615,#ffb84d10);color:#ffd166}
+  .center{display:flex;align-items:center;justify-content:center}
+  .inventory-list{max-height:420px;overflow:auto}
+  .crystal{display:flex;gap:12px;align-items:center;padding:8px;border-radius:10px;background:linear-gradient(90deg,rgba(255,255,255,0.01),transparent);transition:transform .16s}
+  .crystal:hover{transform:translateY(-6px)}
+  .rarity-common{border-left:4px solid #9aaebb}
+  .rarity-rare{border-left:4px solid #66d6ff}
+  .rarity-epic{border-left:4px solid #b08cff}
+  .rarity-legendary{border-left:4px solid #ffd166}
+  .rarity-mythic{border-left:4px solid #ff6bcb}
+  .rarity-celestial{border-left:4px solid #a7ffd1}
+  .battle-area{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:10px}
+  .entity{flex:1;padding:10px;border-radius:8px;text-align:center;background:linear-gradient(180deg,rgba(255,255,255,0.01),transparent)}
+  .hp{height:12px;background:rgba(255,255,255,0.06);border-radius:8px;overflow:hidden;margin-top:8px}
+  .hp > i{display:block;height:100%;background:linear-gradient(90deg,#67f6ff,#00c8ff);width:0%;transition:width .28s linear}
+  .controls-row{display:flex;gap:8px;justify-content:center;margin-top:8px}
+  .muted{color:var(--muted)}
+  .focus-outline:focus{outline:2px solid rgba(103,246,255,0.14);outline-offset:3px}
+  .disabled{opacity:0.5;pointer-events:none}
+
+  /* A representative set of animations (apply many classes programmatically) */
+  @keyframes float-1{0%{transform:translateY(0)}50%{transform:translateY(-6px)}100%{transform:translateY(0)}}
+  @keyframes float-2{0%{transform:translateY(0)}50%{transform:translateY(-10px)}100%{transform:translateY(0)}}
+  @keyframes pulse-1{0%{transform:scale(1)}50%{transform:scale(1.04)}100%{transform:scale(1)}}
+  @keyframes spin-1{0%{transform:rotate(0)}100%{transform:rotate(360deg)}}
+  @keyframes blink-1{0%{opacity:1}50%{opacity:0.45}100%{opacity:1}}
+  @keyframes sweep-1{0%{background-position:0% 50%}100%{background-position:100% 50%}}
+  .anim-a{animation:float-1 3.2s ease-in-out infinite}
+  .anim-b{animation:float-2 4.3s ease-in-out infinite}
+  .anim-c{animation:pulse-1 1.6s ease-in-out infinite}
+  .anim-d .icon{animation:spin-1 6s linear infinite}
+  .anim-e{animation:blink-1 2.2s ease-in-out infinite}
+  .anim-f{background:linear-gradient(90deg, rgba(103,246,255,0.03), rgba(255,255,255,0.01)); background-size:200% 100%; animation:sweep-1 5s linear infinite}
+
+  @media(max-width:1000px){ .wrap{grid-template-columns:1fr;padding:12px} .inventory-list{max-height:280px} }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Crystal RNG</h1>
+  <div class="mp-badge">MULTIPLAYER</div>
+</header>
+
+<main class="wrap" role="main">
+  <!-- LEFT: Player & multiplayer -->
+  <section class="panel" aria-labelledby="playerTitle">
+    <h2 id="playerTitle" class="section-title">Player</h2>
+
+    <div class="stats" role="group" aria-label="player stats">
+      <div class="stat" aria-live="polite"><div class="small">Essence</div><div id="essence" class="big">0</div></div>
+      <div class="stat"><div class="small">Luck</div><div id="luck" class="big">0</div></div>
+      <div class="stat"><div class="small">Prestige</div><div id="prestige" class="big">0</div></div>
+    </div>
+
+    <div style="margin-bottom:8px">
+      <div class="section-title">Roll</div>
+      <div style="display:flex;gap:8px">
+        <button id="rollBtn" class="btn focus-outline">Roll</button>
+        <button id="multiRollBtn" class="btn focus-outline">x10</button>
+      </div>
+    </div>
+
+    <div style="margin-top:8px">
+      <div class="section-title">Multiplayer (Peer-to-Peer)</div>
+      <div class="small muted">Manual signalling: copy/paste offers and answers between peers.</div>
+      <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
+        <div style="display:flex;gap:6px">
+          <button id="createOffer" class="btn secondary">Create Offer</button>
+          <button id="createAnswer" class="btn secondary">Create Answer</button>
+        </div>
+        <textarea id="signalOut" rows="4" placeholder="Offer/Answer will appear here"></textarea>
+        <textarea id="signalIn" rows="4" placeholder="Paste remote Offer/Answer here"></textarea>
+        <div style="display:flex;gap:6px">
+          <button id="pasteSignal" class="btn">Paste Remote</button>
+          <button id="disconnectPeer" class="btn secondary">Disconnect</button>
+        </div>
+        <div id="peerStatus" class="small muted">Peer: disconnected</div>
+      </div>
+    </div>
+
+    <div style="margin-top:12px">
+      <div style="display:flex;gap:8px">
+        <button id="saveBtn" class="btn secondary">Save</button>
+        <button id="loadBtn" class="btn secondary">Load</button>
+        <button id="resetBtn" class="btn secondary">Reset</button>
+        <button id="audioToggle" class="btn secondary">Enable Audio</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- CENTER: Rolls, Inventory, Combat -->
+  <section class="panel" aria-labelledby="centerTitle">
+    <h2 id="centerTitle" class="section-title">Roll Result & Inventory</h2>
+
+    <div id="lastRoll" style="display:flex;gap:12px;align-items:center;padding:8px;border-radius:10px;background:linear-gradient(90deg,rgba(255,255,255,0.02),transparent);margin-bottom:12px">
+      <div style="width:68px;height:68px;border-radius:12px;background:rgba(255,255,255,0.02);display:flex;align-items:center;justify-content:center">
+        <div id="rollIcon" class="small muted">?</div>
+      </div>
+      <div style="flex:1">
+        <div id="rollName" class="big">No rolls yet</div>
+        <div id="rollRarity" class="small muted">Rarity: —</div>
+        <div id="rollDesc" class="small muted">Roll to discover crystals used for battle, selling, and rituals.</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end">
+        <button id="addToInv" class="btn">Add</button>
+        <button id="discard" class="btn secondary">Discard</button>
+      </div>
+    </div>
+
+    <div class="section-title">Inventory</div>
+    <div id="inventory" class="inventory-list" role="list" aria-label="Inventory"></div>
+
+    <div style="height:10px"></div>
+    <div class="section-title">Combat Arena</div>
+    <div class="battle-area">
+      <div class="entity" aria-live="polite">
+        <div class="small muted">Your Active</div>
+        <div id="playerActiveName" class="big">No Active</div>
+        <div id="playerActiveTags" class="small muted">—</div>
+        <div class="hp" style="margin-top:8px"><i id="playerHP" style="width:0%"></i></div>
+        <div class="controls-row">
+          <button id="equipBtn" class="btn">Equip Best</button>
+          <button id="nextEnemy" class="btn">Find Enemy</button>
+        </div>
+      </div>
+
+      <div class="entity" aria-live="polite">
+        <div class="small muted">Enemy</div>
+        <div id="enemyName" class="big">No Enemy</div>
+        <div id="enemyTags" class="small muted">—</div>
+        <div class="hp" style="margin-top:8px"><i id="enemyHP" style="width:0%"></i></div>
+        <div class="controls-row">
+          <button id="attackBtn" class="btn" disabled>Attack</button>
+          <button id="fleeBtn" class="btn secondary">Flee</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT: Sell, Rituals -->
+  <aside class="panel" aria-labelledby="rightTitle">
+    <h2 id="rightTitle" class="section-title">Sell & Rituals</h2>
+
+    <div class="small muted">Select an inventory row to enable Sell.</div>
+    <div style="display:flex;gap:8px;margin-top:8px;margin-bottom:8px">
+      <button id="sellBtn" class="btn sell" disabled>Sell Selected</button>
+      <button id="massSellBtn" class="btn secondary">Sell All Common</button>
+    </div>
+
+    <div style="height:8px"></div>
+    <div class="section-title">Triad Ascension</div>
+    <div class="small muted">Consume 3 Crystal Princes to attempt to summon a Crystal Warlord. Consume toggled.</div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button id="performRitual" class="btn">Perform (Consume)</button>
+      <button id="performRitualNoConsume" class="btn secondary">Attempt (No Consume)</button>
+    </div>
+
+    <div style="height:10px"></div>
+    <div class="section-title">Peer Actions</div>
+    <div class="small muted">Send your active unit to opponent (multiplayer only)</div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button id="sendActive" class="btn secondary" title="Send active unit to peer">Send Active</button>
+      <button id="requestTrade" class="btn secondary">Request Trade (demo)</button>
+    </div>
+  </aside>
+</main>
+
+<footer style="padding:8px 16px;color:var(--muted);text-align:center">Crystal RNG — Multiplayer demo (manual signalling)</footer>
+
+<script>
+/* Minimal helpers */
+const $ = id => document.getElementById(id);
+const deepClone = obj => ('structuredClone' in window) ? structuredClone(obj) : JSON.parse(JSON.stringify(obj));
+const rand = (min,max) => Math.floor(Math.random()*(max-min+1))+min;
+const wait = ms => new Promise(r=>setTimeout(r,ms));
+function chance(p){ return Math.random()*100 < p; }
+function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+/* Data */
+const RARITIES = [
+  {key:'common', name:'Common', base:45, refund:0},
+  {key:'rare', name:'Rare', base:30, refund:5},
+  {key:'epic', name:'Epic', base:15, refund:12},
+  {key:'legendary', name:'Legendary', base:8, refund:25},
+  {key:'mythic', name:'Mythic', base:1.5, refund:40},
+  {key:'celestial', name:'Celestial', base:0.5, refund:80},
+];
+
+let TEMPLATES = []; (function genTemplates(){
+  const base = [
+    {id:'prince', baseName:'Crystal Prince', type:'character', tag:'prince', power:8, hp:54, rarity:'rare'},
+    {id:'knight', baseName:'Crystal Knight', type:'character', tag:'knight', power:14, hp:100, rarity:'epic'},
+    {id:'king', baseName:'Crystal King', type:'character', tag:'king', power:48, hp:420, rarity:'mythic'},
+    {id:'shard', baseName:'Common Shard', type:'material', tag:'shard', power:3, hp:12, rarity:'common'},
+  ];
+  TEMPLATES = TEMPLATES.concat(base);
+  const prefixes = ['Aether','Nova','Lumen','Prism','Obsidian','Sable','Violet','Azure','Polar','Inferno','Glacial','Quantum','Ether','Echo','Solar','Lunar','Verdant','Onyx','Auric','Crimson'];
+  const suffixes = ['Shard','Core','Relic','Fragment','Sigil','Wisp','Facet','Crystal','Shardlet'];
+  let counter = 0;
+  for(let p of prefixes){
+    for(let s of suffixes){
+      counter++;
+      const rarity = (counter % 29 === 0) ? 'celestial' :
+                     (counter % 13 === 0) ? 'mythic' :
+                     (counter % 7 === 0) ? 'legendary' :
+                     (counter % 3 === 0) ? 'epic' :
+                     (counter % 2 === 0) ? 'rare' : 'common';
+      TEMPLATES.push({
+        id: 'g' + counter,
+        baseName: `${p} ${s}`,
+        type: (Math.random() > 0.66 ? 'character' : 'material'),
+        tag: (Math.random() > 0.6 ? 'prince' : 'shard'),
+        power: Math.max(3, Math.round(4 + Math.random()*140)),
+        hp: Math.max(8, Math.round(10 + Math.random()*900)),
+        rarity
+      });
+      if(TEMPLATES.length >= 420) break;
+    }
+    if(TEMPLATES.length >= 420) break;
+  }
+})();
+
+/* Game state: start with 200 essence and empty inventory as requested */
+let state = {
+  essence: 200,
+  luck: 0,
+  prestige: 0,
+  inventory: [],
+  lastRoll: null,
+  playerActive: null,
+  enemy: null,
+  selectedUid: null,
+  audioEnabled: false,
+  peerId: null
+};
+
+/* Audio */
+let audioCtx = null;
+function ensureAudio(){ if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); else if(audioCtx.state === 'suspended') audioCtx.resume(); }
+function playTone(freq=440,time=0.12,type='sine',gain=0.06){ if(!audioCtx || !state.audioEnabled) return; const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.type = type; o.frequency.value = freq; g.gain.value = gain; o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + time); }
+
+/* Rendering */
+function renderState(){
+  $('essence').textContent = state.essence;
+  $('luck').textContent = state.luck;
+  $('prestige').textContent = state.prestige;
+  renderLastRoll(); renderInventory(); renderActive(); renderEnemy(); updateSellButtons();
+}
+function rarityClass(r){ return ({common:'rarity-common',rare:'rarity-rare',epic:'rarity-epic',legendary:'rarity-legendary',mythic:'rarity-mythic',celestial:'rarity-celestial'}[r] || ''); }
+function animClass(r){ const map = {common:'anim-a', rare:'anim-b', epic:'anim-c', legendary:'anim-d', mythic:'anim-e', celestial:'anim-f'}; return map[r] || 'anim-a'; }
+function renderLastRoll(){
+  const lr = state.lastRoll;
+  if(!lr){ $('rollIcon').textContent='?'; $('rollName').textContent='No rolls yet'; $('rollRarity').textContent='Rarity: —'; $('rollDesc').textContent='Roll to discover crystals.'; return; }
+  $('rollIcon').textContent = lr.name[0]||'?';
+  $('rollName').textContent = lr.name;
+  $('rollRarity').textContent = 'Rarity: ' + lr.rarity;
+  $('rollDesc').textContent = `${lr.type} • P:${lr.power} H:${lr.hp}`;
+}
+function renderInventory(){
+  const root = $('inventory'); root.innerHTML=''; const frag = document.createDocumentFragment();
+  if(state.inventory.length === 0){ const el = document.createElement('div'); el.className='small muted'; el.textContent='Inventory empty.'; frag.appendChild(el); }
+  else{
+    for(let i=state.inventory.length-1;i>=0;i--){
+      const it = state.inventory[i];
+      const row = document.createElement('div'); row.className = `crystal ${rarityClass(it.rarity)} ${animClass(it.rarity)}`; row.style.display='flex'; row.style.justifyContent='space-between'; row.style.alignItems='center';
+      row.setAttribute('data-uid', it.uid);
+      row.innerHTML = `<div style="display:flex;gap:10px;align-items:center;flex:1">
+        <div style="width:46px;height:46px;border-radius:8px;background:rgba(255,255,255,0.02);display:flex;align-items:center;justify-content:center;font-weight:700">${escapeHtml(it.name[0]||'?')}</div>
+        <div style="flex:1">
+          <div style="font-weight:700">${escapeHtml(it.name)}</div>
+          <div class="small muted">${escapeHtml(it.type)} • ${escapeHtml(it.rarity)}</div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+        <div style="font-size:13px;color:var(--muted)">P:${it.power} H:${it.hp}</div>
+        <div style="display:flex;gap:6px">
+          <button class="btn" data-action="equip" data-uid="${it.uid}">Equip</button>
+          <button class="btn sell" data-action="sell" data-uid="${it.uid}">Sell</button>
+        </div>
+      </div>`;
+      row.onclick = (e)=>{ if(e.target && (e.target.tagName==='BUTTON' || e.target.closest('button'))) return; const prev=root.querySelector('.selected'); if(prev) prev.classList.remove('selected'); row.classList.add('selected'); state.selectedUid = it.uid; updateSellButtons(); };
+      frag.appendChild(row);
+    }
+  }
+  root.appendChild(frag);
+  root.querySelectorAll('button[data-action]').forEach(btn=>{ btn.onclick = (ev)=>{ ev.stopPropagation(); const a=btn.getAttribute('data-action'), uid=btn.getAttribute('data-uid'); if(a==='equip') equipItem(uid); if(a==='sell') sellItem(uid); }; });
+}
+function renderActive(){ if(!state.playerActive){ $('playerActiveName').textContent='No Active'; $('playerActiveTags').textContent='—'; $('playerHP').style.width='0%'; return; } const p = state.playerActive; $('playerActiveName').textContent = p.name; $('playerActiveTags').textContent = `${p.type} • ${p.rarity}`; const pct = Math.max(0, Math.round((p.hpCurrent/p.hp)*100)); $('playerHP').style.width = pct + '%'; }
+function renderEnemy(){ if(!state.enemy){ $('enemyName').textContent='No Enemy'; $('enemyTags').textContent='—'; $('enemyHP').style.width='0%'; $('attackBtn').disabled=true; return; } const e = state.enemy; $('enemyName').textContent=e.name; $('enemyTags').textContent=`Threat • ${e.rarity}`; const pct = Math.max(0, Math.round((e.hpCurrent/e.hp)*100)); $('enemyHP').style.width = pct + '%'; $('attackBtn').disabled=false; }
+
+/* Mechanics: rarity & create */
+function compRarityTable(luck=0){ const mod = Math.min(0.9, luck/100); const table = RARITIES.map((r, idx)=>{ let weight = r.base * (1 + (idx/(RARITIES.length-1))*mod); return {key:r.key, weight}; }); const total = table.reduce((s,i)=>s+i.weight,0); return table.map(t=>({key:t.key, prob:t.weight/total})); }
+function pickRarity(luck=0){ const table = compRarityTable(luck); let roll=Math.random(), acc=0; for(const row of table){ acc+=row.prob; if(roll<=acc) return row.key; } return table[table.length-1].key; }
+function createCrystal(rarityKey){
+  let pool = TEMPLATES.filter(t=>t.rarity===rarityKey); if(pool.length===0) pool = TEMPLATES;
+  const tpl = deepClone(pool[rand(0,pool.length-1)]);
+  const uid = `${tpl.id}-${Date.now()}-${Math.floor(Math.random()*9999)}`;
+  const it = { uid, name: tpl.baseName || tpl.name, type: tpl.type || 'material', tag: tpl.tag || 'shard', rarity: rarityKey, power: Math.round((tpl.power||8)*(1+Math.random()*0.28)), hp: Math.round((tpl.hp||30)*(1+Math.random()*0.28)), created: Date.now() };
+  if(it.type==='character' && Math.random() < 0.05){ it.name='Ascended '+it.name; it.power=Math.round(it.power*1.18); }
+  return it;
+}
+
+/* Rolls */
+let rolling=false;
+async function safeRoll(times=1){ if(rolling) return; rolling=true; disableRollButtons(true); for(let i=0;i<times;i++){ await doRoll(); await wait(160); } disableRollButtons(false); rolling=false; }
+function disableRollButtons(flag){ $('rollBtn').disabled=flag; $('multiRollBtn').disabled=flag; }
+async function doRoll(){
+  const cost = Math.max(1, Math.floor(10 + state.prestige*2));
+  if(state.essence < cost){ flash($('rollBtn')); return; }
+  state.essence -= cost;
+  if(state.audioEnabled) playTone(300+Math.random()*180,0.08,'sine',0.05);
+  const rarity = pickRarity(state.luck + state.prestige*2);
+  const item = createCrystal(rarity);
+  state.lastRoll = item;
+  const r = RARITIES.find(x=>x.key===rarity);
+  if(r && r.refund){ state.essence += Math.round(r.refund); if(state.audioEnabled) playTone(440 + r.refund,0.08,'sine',0.06); }
+  renderState();
+}
+function addToInventory(){ if(!state.lastRoll) return; state.inventory.push(deepClone(state.lastRoll)); state.lastRoll=null; if(state.audioEnabled) playTone(880,0.08,'sine',0.06); renderState(); }
+function discardLast(){ state.lastRoll=null; renderState(); }
+
+/* Sell */
+function sellItem(uid){ const idx = state.inventory.findIndex(i=>i.uid===uid); if(idx===-1) return; const it=state.inventory.splice(idx,1)[0]; const base = RARITIES.find(r=>r.key===it.rarity)?.base || 1; const price=Math.max(3,Math.floor(base/2 + (it.power+it.hp)/10)); state.essence += price; if(state.audioEnabled) playTone(480,0.08,'triangle',0.06); if(state.selectedUid===uid) state.selectedUid=null; renderState(); }
+function sellSelected(){ if(!state.selectedUid) return; sellItem(state.selectedUid); }
+function massSellCommon(){ if(!confirm('Sell all Common items?')) return; let gained=0; for(let i=state.inventory.length-1;i>=0;i--){ if(state.inventory[i].rarity==='common'){ const it=state.inventory.splice(i,1)[0]; const price=Math.max(2,Math.floor(1 + (it.power+it.hp)/10)); gained+=price; } } state.essence += gained; if(state.audioEnabled) playTone(520,0.09,'triangle',0.06); renderState(); }
+
+/* Equip */
+function equipItem(uid){ const idx=state.inventory.findIndex(i=>i.uid===uid); if(idx===-1) return; const it=state.inventory.splice(idx,1)[0]; if(state.playerActive) state.inventory.push(state.playerActive); it.hpCurrent = it.hp; state.playerActive = it; if(state.audioEnabled) playTone(660,0.08,'sine',0.05); renderState(); }
+function equipBest(){ if(state.inventory.length===0) return; let best=0; for(let i=1;i<state.inventory.length;i++) if(state.inventory[i].power > state.inventory[best].power) best=i; equipItem(state.inventory[best].uid); }
+
+/* Combat */
+function spawnEnemy(){ const pool = [{name:'Fractured Sentinel', basePower:10, hp:48, rarity:'common', essence:18},{name:'Glass Marauder', basePower:20, hp:110, rarity:'rare', essence:40},{name:'Prismatic Beast', basePower:40, hp:240, rarity:'epic', essence:96},{name:'Obsidian Colossus', basePower:96, hp:620, rarity:'mythic', essence:260}]; const idx = Math.min(pool.length-1, 1 + Math.floor(state.prestige/2)); const choice = pool[rand(0, idx)]; const e = { name: choice.name, power: Math.round(choice.basePower*(1+Math.random()*0.36 + state.prestige*0.08)), hp: Math.round(choice.hp*(1+Math.random()*0.45 + state.prestige*0.28)), hpCurrent: 0, rarity: choice.rarity, essenceReward: choice.essence }; e.hpCurrent = e.hp; state.enemy = e; if(state.audioEnabled) playTone(200+Math.random()*60,0.07,'sine',0.04); renderState(); }
+
+function showFloatingText(text, target='center', type='normal'){ const el = document.createElement('div'); el.textContent=text; el.style.position='fixed'; el.style.zIndex=9999; el.style.padding='6px 10px'; el.style.borderRadius='8px'; el.style.fontWeight='700'; el.style.pointerEvents='none'; el.style.color = type==='success'? '#7ef3ac' : type==='danger'? '#ff7b7b' : '#fff'; let left = window.innerWidth/2-60, top = window.innerHeight/2-30; if(target==='player'){ const r=$('playerActiveName').getBoundingClientRect(); left = r.left + r.width/2; top=r.top-20; } if(target==='enemy'){ const r=$('enemyName').getBoundingClientRect(); left = r.left + r.width/2; top=r.top-20; } el.style.left = left+'px'; el.style.top = top+'px'; document.body.appendChild(el); el.animate([{transform:'translateY(0px)', opacity:1},{transform:'translateY(-28px)', opacity:0}], {duration:900, easing:'ease-out'}); setTimeout(()=>el.remove(),900); }
+
+async function attack(){ if(!state.playerActive || !state.enemy) return; $('attackBtn').disabled=true; const p=state.playerActive, e=state.enemy; animateAttack('player'); if(state.audioEnabled) playTone(420+Math.random()*200,0.06,'sawtooth',0.05); const playerHit = Math.max(1, Math.round(p.power * (0.65 + Math.random()*0.6))); e.hpCurrent = Math.max(0, e.hpCurrent - playerHit); showFloatingText(playerHit.toString(),'player'); if(e.hpCurrent <= 0){ const essenceGain = Math.max(5, Math.floor(e.essenceReward + Math.random()*20 + state.luck*0.25)); state.essence += essenceGain; if(Math.random() < 0.12 + state.luck*0.004){ const r = ['rare','epic','legendary'][rand(0,2)]; const drop = createCrystal(r); state.inventory.push(drop); } p.hpCurrent = Math.min(p.hp, (p.hpCurrent||p.hp) + Math.round(p.hp*0.12)); state.enemy=null; if(state.audioEnabled) playTone(880,0.15,'sine',0.08); showFloatingText('+'+essenceGain+' Essence','center','success'); renderState(); return; } await wait(220); animateAttack('enemy'); if(state.audioEnabled) playTone(180+Math.random()*120,0.06,'triangle',0.06); const enemyHit = Math.max(1, Math.round(e.power * (0.5 + Math.random()*0.8))); p.hpCurrent = Math.max(0, (p.hpCurrent||p.hp) - enemyHit); showFloatingText(enemyHit.toString(),'enemy'); if(p.hpCurrent <= 0){ const penalty = Math.floor(Math.min(state.essence, Math.max(5, Math.round(p.power/2)))); state.essence = Math.max(0, state.essence - penalty); state.playerActive = null; if(Math.random() < 0.25){ const mat = createCrystal('common'); state.inventory.push(mat); } if(state.audioEnabled) playTone(160,0.12,'sine',0.06); showFloatingText('-'+penalty+' Essence','center','danger'); } renderState(); if(state.enemy) $('attackBtn').disabled=false; }
+function animateAttack(side){ const el = side==='player' ? $('playerActiveName') : $('enemyName'); if(!el) return; el.style.transition='transform .12s ease'; el.style.transform = side==='player' ? 'translateX(6px) scale(1.02)' : 'translateX(-6px) scale(1.02)'; setTimeout(()=>el.style.transform='',160); }
+
+/* Rituals (consume or not) */
+function performTriad(consume=true){ const princes = state.inventory.filter(i=>i.tag==='prince'); if(princes.length < 3){ alert('Need 3 Crystal Princes'); return; } if(consume && !confirm('Consume 3 Crystal Princes?')) return; if(consume){ let removed=0; for(let i=state.inventory.length-1;i>=0 && removed<3;i--){ if(state.inventory[i].tag==='prince'){ state.inventory.splice(i,1); removed++; } } } const baseChance = consume ? 0.12 : 0.05; const chanceSummon = Math.min(0.8, baseChance + 0.02*state.luck + 0.05*state.prestige); if(Math.random() < chanceSummon){ const war = createCrystal('celestial'); war.name='Crystal Warlord'; war.tag='warlord'; war.type='character'; war.power = Math.round(100*(1+state.prestige*0.2)); war.hp = Math.round(1200*(1+state.prestige*0.3)); war.hpCurrent=war.hp; war.rarity='celestial'; state.inventory.push(war); alert('Triad succeeded — Warlord obtained!'); } else { const consolation = createCrystal('legendary'); state.inventory.push(consolation); alert('Triad failed — Legendary shard obtained.'); } renderState(); }
+
+/* Save/Load/Reset */
+function saveState(){ try{ const payload = { essence: state.essence, luck: state.luck, prestige: state.prestige, inventory: state.inventory.map(i=>deepClone(i)), playerActive: state.playerActive ? deepClone(state.playerActive):null }; localStorage.setItem('crystal_rng_save', JSON.stringify(payload)); alert('Saved locally.'); } catch(e){ console.error(e); alert('Save failed.'); } }
+function loadState(){ try{ const raw = localStorage.getItem('crystal_rng_save'); if(!raw){ alert('No save found.'); return; } const d = JSON.parse(raw); state.essence = (typeof d.essence === 'number') ? d.essence : state.essence; state.luck = d.luck||state.luck; state.prestige = d.prestige||state.prestige; state.inventory = (d.inventory||[]).map(i=>deepClone(i)); state.playerActive = d.playerActive ? deepClone(d.playerActive) : null; renderState(); alert('Loaded.'); } catch(e){ console.error(e); alert('Load failed.'); } }
+function resetState(){ if(!confirm('Reset game?')) return; state = { essence:200, luck:0, prestige:0, inventory:[], lastRoll:null, playerActive:null, enemy:null, selectedUid:null, audioEnabled: state.audioEnabled }; localStorage.removeItem('crystal_rng_save'); renderState(); }
+
+/* Small UI helpers */
+function updateSellButtons(){ $('sellBtn').disabled = !state.selectedUid; }
+function flash(el){ if(!el) return; el.style.transition='transform .08s ease'; el.style.transform='scale(0.96)'; setTimeout(()=>el.style.transform='',90); }
+
+/* Multiplayer (manual WebRTC DataChannel) - simplified */
+let pc=null, dc=null;
+const CONFIG = {iceServers:[{urls:['stun:stun.l.google.com:19302']}]};
+function createPeer(isOffer){
+  pc = new RTCPeerConnection(CONFIG);
+  pc.onicecandidate = ()=>{};
+  pc.onconnectionstatechange = ()=>{ $('peerStatus').textContent = 'Peer: ' + (pc.connectionState || 'unknown'); };
+  pc.ondatachannel = (ev)=>{ dc = ev.channel; attachDC(); $('peerStatus').textContent='Peer: connected'; };
+  if(isOffer){ dc = pc.createDataChannel('crystal-sync'); attachDC(); }
+  return pc;
+}
+function attachDC(){ if(!dc) return; dc.onopen = ()=> $('peerStatus').textContent='Peer: connected'; dc.onclose = ()=> $('peerStatus').textContent='Peer: disconnected'; dc.onmessage = (ev)=>{ try{ const msg = JSON.parse(ev.data); handlePeerMessage(msg); }catch(e){ console.warn('peer msg parse',e); } }; }
+async function createOffer(){ createPeer(true); const offer = await pc.createOffer(); await pc.setLocalDescription(offer); await wait(300); $('signalOut').value = JSON.stringify(pc.localDescription); }
+async function createAnswer(){ createPeer(false); const raw = $('signalIn').value.trim(); if(!raw){ alert('Paste offer into the "Paste remote" box before creating an answer.'); return; } const offer = JSON.parse(raw); await pc.setRemoteDescription(offer); const answer = await pc.createAnswer(); await pc.setLocalDescription(answer); await wait(300); $('signalOut').value = JSON.stringify(pc.localDescription); }
+async function pasteSignal(){ const raw = $('signalIn').value.trim(); if(!raw){ alert('Paste remote SDP into input.'); return; } try{ const desc = JSON.parse(raw); if(!pc) createPeer(false); await pc.setRemoteDescription(desc); $('peerStatus').textContent='Peer: handshake done'; }catch(e){ console.error(e); alert('Invalid SDP pasted.'); } }
+function disconnectPeer(){ if(dc) try{ dc.close(); }catch(e){} if(pc) try{ pc.close(); }catch(e){} pc=null; dc=null; $('peerStatus').textContent='Peer: disconnected'; $('signalIn').value=''; $('signalOut').value=''; }
+function handlePeerMessage(msg){ if(msg.type === 'sendActive'){ if(msg.unit){ const unit = msg.unit; unit.uid = 'peer-'+Date.now()+'-'+Math.floor(Math.random()*9999); state.inventory.push(unit); renderState(); alert('Received unit from peer: '+unit.name); } } else if(msg.type === 'chat'){ alert('Peer: '+(msg.text||'')); } }
+function sendPeerMessage(obj){ if(dc && dc.readyState === 'open') dc.send(JSON.stringify(obj)); else alert('No peer connected.'); }
+function sendActiveToPeer(){ if(!state.playerActive){ alert('No active unit to send.'); return; } if(!dc || dc.readyState !== 'open'){ alert('No connected peer.'); return; } const unit = deepClone(state.playerActive); state.playerActive = null; renderState(); sendPeerMessage({type:'sendActive', unit}); alert('Active unit sent to peer.'); }
+
+/* Wiring */
+$('rollBtn').addEventListener('click', ()=> safeRoll(1));
+$('multiRollBtn').addEventListener('click', ()=> safeRoll(10));
+$('addToInv').addEventListener('click', addToInventory);
+$('discard').addEventListener('click', discardLast);
+$('saveBtn').addEventListener('click', saveState);
+$('loadBtn').addEventListener('click', loadState);
+$('resetBtn').addEventListener('click', resetState);
+$('audioToggle').addEventListener('click', ()=>{ ensureAudio(); state.audioEnabled = !state.audioEnabled; $('audioToggle').textContent = state.audioEnabled ? 'Audio On' : 'Enable Audio'; if(state.audioEnabled) playTone(880,0.07,'sine',0.06); });
+
+$('equipBtn').addEventListener('click', equipBest);
+$('nextEnemy').addEventListener('click', spawnEnemy);
+$('attackBtn').addEventListener('click', attack);
+$('fleeBtn').addEventListener('click', ()=>{ state.enemy = null; renderState(); });
+
+$('sellBtn').addEventListener('click', ()=>{ if(!state.selectedUid){ alert('Select an item first.'); return; } sellItem(state.selectedUid); });
+$('massSellBtn').addEventListener('click', massSellCommon);
+
+$('performRitual').addEventListener('click', ()=>performTriad(true));
+$('performRitualNoConsume').addEventListener('click', ()=>performTriad(false));
+
+$('createOffer').addEventListener('click', createOffer);
+$('createAnswer').addEventListener('click', createAnswer);
+$('pasteSignal').addEventListener('click', pasteSignal);
+$('disconnectPeer').addEventListener('click', disconnectPeer);
+
+$('sendActive').addEventListener('click', sendActiveToPeer);
+$('requestTrade').addEventListener('click', ()=>{ sendPeerMessage({type:'chat', text:'Trade request (demo)'}); alert('Trade request sent (demo).') });
+
+window.addEventListener('keydown', (e)=>{ if(e.ctrlKey||e.metaKey) return; if(e.key==='r') safeRoll(1); if(e.key==='R') safeRoll(10); if(e.key==='e') addToInventory(); if(e.key==='f') spawnEnemy(); if(e.key==='a') attack(); });
+
+/* Init: start with 200 essence and empty inventory */
+function init(){ state.inventory = []; state.essence = 200; renderState(); // autosave lightly
+  setInterval(()=>{ try{ localStorage.setItem('crystal_rng_autosave', JSON.stringify({essence:state.essence, luck:state.luck, prestige:state.prestige, inventory:state.inventory})); }catch(e){} }, 15000);
+}
+init();
+</script>
+<script>
+/* Rituals system — drop-in */
+
+/* Define rituals. Each ritual has:
+   id, name, desc, req (map of tag/rarity/any to counts), and effect(state) function.
+   Effects should mutate state (inventory, essence, etc.) and call renderState().
+*/
+const RITUALS = [
+  {
+    id: 'triad',
+    name: 'Triad Ascension',
+    desc: 'Consume 3 Crystal Princes for a chance to summon the Crystal Warlord.',
+    req: { prince: 3 },
+    effect: function(consume){
+      // consume handled outside; here we only run outcome and rewards
+      const baseChance = consume ? 0.12 : 0.05;
+      const chanceSummon = Math.min(0.85, baseChance + 0.02*state.luck + 0.05*state.prestige);
+      if(Math.random() < chanceSummon){
+        const war = createCrystal('celestial');
+        war.name = 'Crystal Warlord';
+        war.tag = 'warlord';
+        war.type = 'character';
+        war.power = Math.round(100 * (1 + state.prestige*0.2));
+        war.hp = Math.round(1200 * (1 + state.prestige*0.3));
+        war.hpCurrent = war.hp;
+        war.rarity = 'celestial';
+        state.inventory.push(war);
+        alert('Triad succeeded — Crystal Warlord summoned!');
+      } else {
+        const cons = createCrystal('legendary');
+        state.inventory.push(cons);
+        alert('Triad failed — Legendary shard granted as consolation.');
+      }
+      renderState();
+    }
+  },
+  {
+    id: 'shard_harvest',
+    name: 'Shard Harvest',
+    desc: 'Consume 10 shards to gain 200 Essence.',
+    req: { shard: 10 },
+    effect: function(){
+      state.essence += 200;
+      renderState();
+      alert('Shard Harvest granted 200 Essence.');
+    }
+  },
+  {
+    id: 'core_fusion',
+    name: 'Core Fusion',
+    desc: 'Consume 3 cores to create a Legendary shard.',
+    req: { core: 3 },
+    effect: function(){
+      const it = createCrystal('legendary');
+      state.inventory.push(it);
+      renderState();
+      alert('Core Fusion produced a Legendary shard.');
+    }
+  },
+  {
+    id: 'knight_order',
+    name: 'Knight Order',
+    desc: 'Consume 3 knights to create an upgraded Knight leader.',
+    req: { knight: 3 },
+    effect: function(){
+      const k = createCrystal('legendary');
+      k.name = 'Knight Regent';
+      k.type = 'character';
+      k.tag = 'knight';
+      k.power = Math.round(50 * (1 + state.prestige*0.2));
+      k.hp = Math.round(400 * (1 + state.prestige*0.25));
+      k.hpCurrent = k.hp;
+      state.inventory.push(k);
+      renderState();
+      alert('Knight Order succeeded — Knight Regent added.');
+    }
+  },
+  {
+    id: 'entropy_cycle',
+    name: 'Entropy Cycle',
+    desc: 'Consume any 15 crystals to gain a big Essence payout.',
+    req: { any: 15 },
+    effect: function(){
+      const gain = 800 + Math.floor(state.prestige*40);
+      state.essence += gain;
+      renderState();
+      alert('Entropy Cycle returned ' + gain + ' Essence.');
+    }
+  },
+  {
+    id: 'mirror_echo',
+    name: 'Mirror Echo',
+    desc: 'Consume 8 items to duplicate one random existing crystal.',
+    req: { any: 8 },
+    effect: function(){
+      if(state.inventory.length === 0){ alert('No items to duplicate.'); return; }
+      const sample = state.inventory[rand(0, state.inventory.length - 1)];
+      const copy = deepClone(sample);
+      copy.uid = copy.uid + '-dup-' + Date.now();
+      state.inventory.push(copy);
+      renderState();
+      alert('Mirror Echo duplicated ' + sample.name + '.');
+    }
+  },
+  {
+    id: 'quantum_lattice',
+    name: 'Quantum Lattice',
+    desc: 'Consume 1 Celestial fragment for a chance at Warlord (very high).',
+    req: { celestial: 1 },
+    effect: function(){
+      const chanceSummon = 0.9 + Math.min(0.05, state.luck*0.001);
+      if(Math.random() < chanceSummon){
+        const war = createCrystal('celestial');
+        war.name = 'Summoned Warlord';
+        war.tag = 'warlord';
+        war.type = 'character';
+        war.power = Math.round(110 * (1 + state.prestige*0.2));
+        war.hp = Math.round(1400 * (1 + state.prestige*0.3));
+        war.hpCurrent = war.hp;
+        state.inventory.push(war);
+        alert('Quantum Lattice succeeded — Warlord obtained!');
+      } else {
+        state.essence += 400;
+        alert('Quantum Lattice failed but returned 400 Essence.');
+      }
+      renderState();
+    }
+  }
+];
+
+/* Helper: count inventory by tag/rarity/any */
+function inventoryCounts(){
+  const counts = {};
+  for(const it of state.inventory){
+    counts[it.tag] = (counts[it.tag] || 0) + 1;
+    counts[it.rarity] = (counts[it.rarity] || 0) + 1;
+    counts['any'] = (counts['any'] || 0) + 1;
+  }
+  return counts;
+}
+
+/* Check if requirements are met */
+function checkReq(req){
+  const counts = inventoryCounts();
+  for(const key of Object.keys(req)){
+    const need = req[key];
+    if((counts[key] || 0) < need) return false;
+  }
+  return true;
+}
+
+/* Consume required items from inventory.
+   Returns true if consumption succeeded (enough items), false otherwise.
+   Preference: removes items matching exact tag or rarity first, then any.
+*/
+function consumeRequirements(req){
+  // make a shallow copy of inventory indices from end to start for safe removal
+  const counts = inventoryCounts();
+  // verify first
+  if(!checkReq(req)) return false;
+  // for each requirement key, remove required count
+  for(const key of Object.keys(req)){
+    let need = req[key];
+    // attempt to remove items that match key (tag OR rarity)
+    for(let i = state.inventory.length - 1; i >= 0 && need > 0; i--){
+      const it = state.inventory[i];
+      if(it.tag === key || it.rarity === key){
+        state.inventory.splice(i, 1);
+        need--;
+      }
+    }
+    // if still need and key === 'any', remove any items
+    if(need > 0 && key === 'any'){
+      for(let i = state.inventory.length - 1; i >= 0 && need > 0; i--){
+        state.inventory.splice(i, 1);
+        need--;
+      }
+    }
+    // if still need (e.g., tag-based but not enough of that tag),
+    // remove items of other types to satisfy requirement (fallback)
+    if(need > 0){
+      for(let i = state.inventory.length - 1; i >= 0 && need > 0; i--){
+        state.inventory.splice(i, 1);
+        need--;
+      }
+    }
+  }
+  return true;
+}
+
+/* Perform a ritual by id.
+   If consume is true we'll remove required items first (and return if that fails).
+   If consume is false, we require ownership but do not remove items.
+*/
+function performRitualById(id, consume = true){
+  const ritual = RITUALS.find(r => r.id === id);
+  if(!ritual){ console.warn('Ritual not found:', id); return; }
+  // verify requirements
+  if(!checkReq(ritual.req)){
+    alert('Requirements not met for ' + ritual.name + '.');
+    return;
+  }
+  if(consume){
+    const ok = consumeRequirements(ritual.req);
+    if(!ok){ alert('Failed to consume required items for ' + ritual.name + '.'); return; }
+  }
+  // run effect: pass consume flag for rituals that branch on it
+  try{
+    ritual.effect(consume);
+  }catch(e){
+    console.error('Ritual effect error', e);
+    alert('Ritual failed due to an internal error.');
+  }
+}
+
+/* Render ritual list into the right panel (adds a container with id "ritualList" if missing) */
+function renderRitualList(){
+  // find the right panel and attach list under "Sell & Rituals"
+  const rightPanel = document.querySelector('aside.panel') || document.querySelector('.panel:last-child');
+  if(!rightPanel) return;
+  let container = rightPanel.querySelector('#ritualList');
+  if(!container){
+    container = document.createElement('div');
+    container.id = 'ritualList';
+    container.style.marginTop = '12px';
+    container.setAttribute('role','region');
+    container.setAttribute('aria-live','polite');
+    rightPanel.appendChild(container);
+  }
+  container.innerHTML = '';
+  for(const r of RITUALS){
+    const can = checkReq(r.req);
+    const row = document.createElement('div');
+    row.style.display = 'flex';
+    row.style.justifyContent = 'space-between';
+    row.style.alignItems = 'center';
+    row.style.padding = '8px';
+    row.style.borderRadius = '8px';
+    row.style.marginBottom = '8px';
+    row.style.background = 'rgba(255,255,255,0.01)';
+    const left = document.createElement('div');
+    left.innerHTML = `<div style="font-weight:700;color:var(--accent)">${escapeHtml(r.name)}</div><div style="font-size:12px;color:var(--muted)">${escapeHtml(r.desc)}</div><div style="font-size:12px;color:var(--muted)">Requires: ${Object.entries(r.req).map(([k,v])=>k+':'+v).join(', ')}</div>`;
+    const right = document.createElement('div');
+    right.style.display = 'flex';
+    right.style.flexDirection = 'column';
+    right.style.gap = '6px';
+    const btnConsume = document.createElement('button');
+    btnConsume.className = 'btn';
+    btnConsume.textContent = 'Perform (Consume)';
+    btnConsume.disabled = !can;
+    btnConsume.onclick = ()=>{ if(!confirm(`Perform ${r.name} and consume required items?`)) return; performRitualById(r.id, true); renderRitualList(); };
+    const btnNoConsume = document.createElement('button');
+    btnNoConsume.className = 'btn secondary';
+    btnNoConsume.textContent = 'Attempt (No Consume)';
+    btnNoConsume.disabled = !can;
+    btnNoConsume.onclick = ()=>{ if(!confirm(`Attempt ${r.name} without consuming items? Success chance may be lower.`)) return; performRitualById(r.id, false); renderRitualList(); };
+    right.appendChild(btnConsume);
+    right.appendChild(btnNoConsume);
+    row.appendChild(left);
+    row.appendChild(right);
+    container.appendChild(row);
+  }
+}
+
+/* Hook original Triad buttons (if present) to use performRitualById */
+(function hookTriadButtons(){
+  const bConsume = document.getElementById('performRitual');
+  const bNoConsume = document.getElementById('performRitualNoConsume');
+  if(bConsume) bConsume.addEventListener('click', ()=> performRitualById('triad', true));
+  if(bNoConsume) bNoConsume.addEventListener('click', ()=> performRitualById('triad', false));
+})();
+
+/* Utility: make sure the ritual UI is rendered initially and after inventory changes */
+renderRitualList();
+const RITUAL_OBSERVER_INTERVAL = setInterval(()=>{ renderRitualList(); }, 1500);
+
+/* Expose helpers to console if you want to test manually */
+window.RITUALS = RITUALS;
+window.performRitualById = performRitualById;
+window.renderRitualList = renderRitualList;
+</script>
+</body>
+</html>
+```
